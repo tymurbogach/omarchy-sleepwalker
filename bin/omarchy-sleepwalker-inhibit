@@ -80,31 +80,6 @@ inhibit_held() {
   [[ $list == *"$WHO"* ]]
 }
 
-# The CLI and the Service each check "is a block held?" and then launch. Two
-# launchers can pass that check together and start two blocks, but the PID file
-# records only one, so `lid off` would leave the other one alive. Lock the
-# state directory (no lock file, so no residue) and check again inside the lock.
-launch_once() {
-  local token="$1"
-  mkdir -p -- "$TOGGLES_DIR"
-  if command -v flock >/dev/null 2>&1; then
-    exec 9< "$TOGGLES_DIR"
-    flock -w 10 9 || { echo "sleepwalker-inhibit: launch lock timed out" >&2; return 1; }
-  fi
-  inhibit_held && return 0
-  # Close the lock descriptor for the child, or the detached inhibitor would
-  # hold the lock for as long as it lives.
-  launch_detached "$token" 9>&-
-}
-
-reap() {
-  local pid token extra
-  [[ -r "$PID_FILE" ]] || return 0
-  IFS=$'\t' read -r pid token extra < "$PID_FILE" || { rm -f -- "$PID_FILE"; return 0; }
-  if owns_pid "$pid" "$token"; then "$KILL_BIN" "$pid" 2>/dev/null || true; fi
-  rm -f -- "$PID_FILE"
-}
-
 # The shell references an enabled plugin in the bar layout or in plugins[].
 # An unreadable shell.json counts as enabled: never drop the block on a guess.
 plugin_enabled() {
@@ -117,31 +92,57 @@ plugin_enabled() {
   [[ $found != false ]]
 }
 
+# Launch and cleanup share one lock on the state directory (no lock file, so no
+# residue). It covers the gap between the inhibitor start and its PID record.
+lock_state_dir() {
+  mkdir -p -- "$TOGGLES_DIR"
+  command -v flock >/dev/null 2>&1 || return 0
+  exec 9< "$TOGGLES_DIR"
+  flock -w 10 9 || { echo "sleepwalker-inhibit: state lock timed out" >&2; return 1; }
+}
+
+reap() {
+  local pid token extra
+  [[ -r "$PID_FILE" ]] || return 0
+  IFS=$'\t' read -r pid token extra < "$PID_FILE" || { rm -f -- "$PID_FILE"; return 0; }
+  if owns_pid "$pid" "$token"; then "$KILL_BIN" "$pid" 2>/dev/null || true; fi
+  rm -f -- "$PID_FILE"
+}
+
+# The CLI and the Service each check "is a block held?" and then launch. Two
+# launchers can pass that check together and start two blocks, but the PID file
+# records only one. So check again inside the lock. The plugin must also still
+# be enabled there, or a late launch would outlive a disable.
+launch_once() {
+  local token="$1" _
+  # The shell writes shell.json asynchronously: let a fresh enable land.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    plugin_enabled && break
+    sleep 0.2
+  done
+  lock_state_dir || return 1
+  plugin_enabled || return 0
+  inhibit_held && return 0
+  # Close the lock descriptor for the child, or the detached inhibitor would
+  # hold the lock for as long as it lives.
+  launch_detached "$token" 9>&-
+}
+
 # The Service calls this when the shell destroys it. A disable or a removal
 # restores stock suspend behavior. A reload or restart changes nothing. The
 # toggle files stay, so enabling the plugin again restores the user's choice.
 release_if_disabled() {
   sleep "${SLEEPWALKER_RELEASE_DELAY:-1}"   # let the shell write shell.json
   plugin_enabled && return 0
+  lock_state_dir || true              # a stuck lock must not block cleanup
+  plugin_enabled && return 0          # enabled again while we waited
   reap
   systemctl --user start omarchy-sleep-lock.service >/dev/null 2>&1 || true
 }
 
 case "${1:-}" in
-  --reap) reap ;;
+  --reap) lock_state_dir || true; reap ;;
   --release-if-disabled) release_if_disabled ;;
-  --foreground)
-    token="${2:-}"
-    valid_token "$token" || { echo "sleepwalker-inhibit: invalid token" >&2; exit 2; }
-    mkdir -p -- "$TOGGLES_DIR"
-    umask 077
-    tmp=$(mktemp "$TOGGLES_DIR/.sleepwalker-inhibit.XXXXXX")
-    printf '%s\t%s\n' "$$" "$token" > "$tmp"
-    mv -f -- "$tmp" "$PID_FILE"
-    exec env "SLEEPWALKER_INHIBIT_TOKEN=$token" systemd-inhibit \
-      --what="$WHAT" --who="$WHO" \
-      --why="$WHY" sleep infinity
-    ;;
   *)
     token="${1:-}"
     valid_token "$token" || { echo "sleepwalker-inhibit: invalid token" >&2; exit 2; }

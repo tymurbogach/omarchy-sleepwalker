@@ -142,4 +142,6 @@ Service, it runs that text detached with `--release-if-disabled`.
 - Otherwise the wrapper reaps its inhibitor and starts
   `omarchy-sleep-lock.service`.
 - Toggle files stay. Enabling the plugin again restores them.
+- Launch, reap and release share one lock on the state directory.
+- Under that lock, a launch starts nothing if the plugin is not enabled.
 - The lid-close shim honors `lock-off` only while the plugin is enabled.
