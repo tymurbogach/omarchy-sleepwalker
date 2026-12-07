@@ -25,6 +25,10 @@ import Quickshell.Io
 // install. The bar indicator (indicators/Laptop.qml, same plugin)
 // binds to lidOn/lockOnLid reactively; the bundled CLI edits the same files
 // for terminal use, so all three always agree.
+//
+// Omarchy has no disable or uninstall hook. When the shell destroys this
+// Service, a detached release script restores stock suspend behavior if the
+// plugin is disabled or removed.
 
 Item {
   id: root
@@ -40,6 +44,10 @@ Item {
   readonly property string lockToggle: togglesDir + "/lid-lock"
   readonly property string lockOffToggle: togglesDir + "/lock-off"
   readonly property string inhibitor: Qt.resolvedUrl("bin/omarchy-sleepwalker-inhibit").toString().replace("file://", "")
+
+  // Read at load: `plugin remove` deletes the checkout right after the unload.
+  property string releaseScript: ""
+  FileView { id: releaseFile; path: root.inhibitor; blockLoading: true; printErrors: false }
 
   property bool lidOn: false
   property bool lockOnLid: false
@@ -179,7 +187,13 @@ Item {
     ensureProc.running = true
   }
 
+  Component.onDestruction: {
+    if (releaseScript)
+      Quickshell.execDetached(["bash", "-c", releaseScript, "omarchy-sleepwalker-inhibit", "--release-if-disabled"])
+  }
+
   Component.onCompleted: {
+    releaseScript = releaseFile.text()
     refresh()
     // Fail-closed startup: the toggle persists across reboots and reloads but
     // the inhibitor does not. If the files ask for Working, ensure the block
@@ -242,8 +256,8 @@ Item {
   }
 
   // The inhibitor is detached. These one-shots launch and reap it; the
-  // Service never owns it as a child, so unload (disable/remove/restart)
-  // cannot drop the block on a lid-closed laptop.
+  // Service never owns it as a child, so a reload or restart cannot drop the
+  // block on a lid-closed laptop. Disable and removal release it explicitly.
   Process {
     id: ensureProc
     command: ["bash", "-c",

@@ -134,6 +134,10 @@ omarchy plugin update io.github.tymurbogach.sleepwalker --yes
 
 ## Remove
 
+When you disable or remove the plugin, it releases its sleep inhibitor and
+starts the stock suspend lock again. Your lid and lock choices stay saved.
+The lid-close shim also behaves as stock while the plugin is off.
+
 ```sh
 omarchy-sleepwalker remove
 ```

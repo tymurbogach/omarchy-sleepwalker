@@ -62,4 +62,39 @@ elapsed=$(( ($(date +%s%N) - start) / 1000000 ))
 wait "$holder"
 (( elapsed >= 600 ))
 [[ ! -e "$LAUNCHES" ]]
+
+# Release tests. A reload keeps the block. A disable or a removal reaps it and
+# starts the stock suspend lock again. Toggle files always survive.
+ID=io.github.tymurbogach.sleepwalker
+FAKE_HOME="$TMP/home"; CFG="$FAKE_HOME/.config/omarchy"; SYSTEMCTL_LOG="$TMP/systemctl"
+mkdir -p "$CFG/plugins/$ID"; : > "$CFG/plugins/$ID/manifest.json"
+printf '#!/usr/bin/env bash\necho "$*" >> "$SLEEPWALKER_TEST_SYSTEMCTL"\n' > "$STUB/systemctl"
+chmod +x "$STUB/systemctl"
+release() {
+  rm -f "$LOG" "$SYSTEMCTL_LOG"
+  printf '41\t%s\n' "$token" > "$TOGGLES/sleepwalker-inhibit.pid"
+  : > "$TOGGLES/lock-off"
+  # Run the script from memory, like the Service does after the checkout is gone.
+  HOME="$FAKE_HOME" PATH="$STUB:$PATH" SLEEPWALKER_RELEASE_DELAY=0 \
+    SLEEPWALKER_TOGGLES_DIR="$TOGGLES" SLEEPWALKER_PROC_ROOT="$PROC" \
+    SLEEPWALKER_KILL_BIN="$TMP/kill" SLEEPWALKER_KILL_LOG="$LOG" \
+    SLEEPWALKER_TEST_SYSTEMCTL="$SYSTEMCTL_LOG" \
+    bash -c "$(cat "$HERE/bin/omarchy-sleepwalker-inhibit")" omarchy-sleepwalker-inhibit --release-if-disabled
+  [[ -e "$TOGGLES/lock-off" ]]
+}
+kept()     { [[ ! -e $LOG && ! -e $SYSTEMCTL_LOG && -e "$TOGGLES/sleepwalker-inhibit.pid" ]]; }
+released() {
+  [[ "$(cat "$LOG")" == 41 && ! -e "$TOGGLES/sleepwalker-inhibit.pid" ]]
+  [[ "$(cat "$SYSTEMCTL_LOG")" == '--user start omarchy-sleep-lock.service' ]]
+}
+
+printf '{"bar":{"layout":{"centerEnd":[{"id":"%s"}]}},"plugins":[]}' "$ID" > "$CFG/shell.json"
+release; kept
+printf 'not json' > "$CFG/shell.json"
+release; kept
+printf '{"bar":{"layout":{"centerEnd":[{"id":"omarchy.indicators"}]}},"plugins":[]}' > "$CFG/shell.json"
+release; released
+printf '{"bar":{"layout":{"centerEnd":[{"id":"%s"}]}}}' "$ID" > "$CFG/shell.json"
+rm -f "$CFG/plugins/$ID/manifest.json"
+release; released
 echo 'reap tests passed'

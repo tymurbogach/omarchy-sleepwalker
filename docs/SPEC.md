@@ -131,3 +131,15 @@ built-in disabled there is no collision, and Omarchy's own refresh calls
 - Service writes serialize through one slot with overflow queue; commands
   are absolute per file, so coalescing stays correct across `lid`/`lock`
   interleaves.
+
+## Disable and removal
+
+`Service.qml` reads the inhibitor wrapper at load. When the shell destroys the
+Service, it runs that text detached with `--release-if-disabled`.
+
+- If the plugin is installed and `shell.json` references it, nothing changes.
+  A reload or restart therefore keeps the block.
+- Otherwise the wrapper reaps its inhibitor and starts
+  `omarchy-sleep-lock.service`.
+- Toggle files stay. Enabling the plugin again restores them.
+- The lid-close shim honors `lock-off` only while the plugin is enabled.

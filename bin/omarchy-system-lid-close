@@ -27,6 +27,19 @@ CLAMSHELL="/usr/share/omarchy/bin/omarchy-hyprland-monitor-clamshell"
 TOGGLES_DIR="$HOME/.local/state/omarchy/toggles"
 LOCK_ON="$TOGGLES_DIR/lid-lock"
 LOCK_OFF="$TOGGLES_DIR/lock-off"
+ID="io.github.tymurbogach.sleepwalker"
+PLUGIN_DIR="$HOME/.config/omarchy/plugins/$ID"
+SHELL_JSON="$HOME/.config/omarchy/shell.json"
+
+# The shim outlives `plugin disable` and `plugin remove`. A lock opt-out only
+# counts while the plugin is installed and enabled.
+plugin_enabled() {
+  [[ -f $PLUGIN_DIR/manifest.json ]] || return 1
+  jq -e --arg id "$ID" '
+    [(.bar.layout // {} | .[] | .[]), (.plugins // [] | .[])]
+    | any((if type == "object" then .id else . end) == $id)
+  ' "$SHELL_JSON" >/dev/null 2>&1
+}
 
 # Stock gone (broken system package): reconcile displays if possible, warn,
 # and report failure instead of silently succeeding.
@@ -40,8 +53,8 @@ if [[ ! -x $REAL ]]; then
 fi
 
 # Explicit opt-out only: lock-off present without an overriding lid-lock.
-# Anything else (default, explicit ON, or both files) means stock.
-if [[ -f $LOCK_OFF && ! -f $LOCK_ON ]]; then
+# Anything else (default, explicit ON, both files, or plugin off) means stock.
+if [[ -f $LOCK_OFF && ! -f $LOCK_ON ]] && plugin_enabled; then
   # Lock OFF → only reconcile displays, no lock. The exit code is the
   # clamshell's (like stock), never masked.
   if [[ -x $CLAMSHELL ]]; then
