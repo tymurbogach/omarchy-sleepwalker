@@ -42,6 +42,11 @@
             "description": "Temporary passwordless sudo status"
           },
           {
+            "value": "PasswordlessLogin",
+            "label": "Passwordless login",
+            "description": "Warning while passwordless disk unlock is enabled"
+          },
+          {
             "value": "RemoteSession",
             "label": "Remote session",
             "description": "Remote session status"

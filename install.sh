@@ -41,9 +41,11 @@ SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
 OMARCHY_SRC="${OMARCHY_PATH:-/usr/share/omarchy}"
 
 # --- refresh derived files from Omarchy's current source -------------------
-# Indicators.qml is a clone of stock plus three documented patches (see the file
-# header). Dnd.qml is customized; the other five sibling indicators are stock. Re-run after an
-# Omarchy update so the strip never becomes a frozen fork.
+# Indicators.qml is a clone of stock plus two documented patches (see the file
+# header). PasswordlessLogin, PasswordlessSudo, Reminder and ScreenRecording are
+# stock copies. Dictation, Dnd, NightLight, RemoteSession, StayAwake and Laptop are
+# Sleepwalker's own and stay untouched. Re-run after an Omarchy update so the
+# strip never becomes a frozen fork.
 sync_stock() {
   local src_widget="$OMARCHY_SRC/shell/plugins/bar/widgets/Indicators.qml"
   local src_ind="$OMARCHY_SRC/shell/plugins/bar/indicators"
@@ -58,6 +60,12 @@ sync_stock() {
     *) echo "Omarchy's Indicators.qml no longer lists defaultIndicatorEntries — refusing to regenerate" >&2; exit 1 ;;
   esac
 
+  local f
+  local -a stock_indicators=(PasswordlessLogin PasswordlessSudo Reminder ScreenRecording)
+  for f in "${stock_indicators[@]}"; do
+    [[ -f $src_ind/$f.qml ]] || { echo "Omarchy no longer ships the $f indicator — refusing to regenerate" >&2; exit 1; }
+  done
+
   {
     printf '%s\n' \
       '// Sleepwalker — derived from Omarchy stock Indicators.qml.' \
@@ -66,7 +74,8 @@ sync_stock() {
       '//   1. Qt.resolvedUrl("../indicators/" -> Qt.resolvedUrl("indicators/"' \
       '//      (in a clone both files sit at the top level; ".." points outside)' \
       '//   2. defaultIndicatorEntries gains "Laptop" (Sleepwalker lid behaviour).' \
-      '//   3. Retain stock IPC so indicator refresh requests reach this clone.' \
+      '// The stock ShellIpc target "omarchy.indicators" stays as it is, so refresh' \
+      '// requests from Omarchy reach this clone.' \
       ''
     sed -e 's|Qt\.resolvedUrl("\.\./indicators/"|Qt.resolvedUrl("indicators/"|' \
         -e 's|\(defaultIndicatorEntries: \[[^]]*[^ ]\) *\]|\1, "Laptop" ]|' \
@@ -74,11 +83,10 @@ sync_stock() {
   } > "$HERE/Indicators.qml"
   grep -q '"Laptop"' "$HERE/Indicators.qml" || { echo "patch 2 did not apply — aborting" >&2; exit 1; }
 
-  local f
-  for f in PasswordlessSudo Reminder ScreenRecording; do
+  for f in "${stock_indicators[@]}"; do
     cp -f "$src_ind/$f.qml" "$HERE/indicators/$f.qml"
   done
-  echo "· stock refreshed (Indicators.qml + 3 indicators); custom indicators untouched"
+  echo "· stock refreshed (Indicators.qml + 4 indicators); custom indicators untouched"
 }
 
 if [[ ${1:-} == "--sync-stock" ]]; then
