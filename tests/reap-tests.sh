@@ -23,4 +23,43 @@ SLEEPWALKER_TOGGLES_DIR="$TOGGLES" SLEEPWALKER_PROC_ROOT="$PROC" \
 [[ "$(cat "$LOG")" == 41 ]]
 [[ ! -e "$TOGGLES/sleepwalker-inhibit.pid" ]]
 [[ -r "$PROC/42/cmdline" ]]
+
+# Launch tests. A stub systemd-inhibit stands in for logind: `--list` prints a
+# held block when $HELD exists, and any other call is logged as a launch.
+STUB="$TMP/stub"; mkdir -p "$STUB"
+HELD="$TMP/held" LAUNCHES="$TMP/launches"
+cat > "$STUB/systemd-inhibit" <<'EOF'
+#!/usr/bin/env bash
+if [[ ${1:-} == --list ]]; then
+  [[ -e $SLEEPWALKER_TEST_HELD ]] && echo 'Omarchy Sleepwalker 1000 user 41 systemd-inhibit sleep:handle-lid-switch Keep working lid closed block'
+  exit 0
+fi
+echo launched >> "$SLEEPWALKER_TEST_LAUNCHES"
+EOF
+chmod +x "$STUB/systemd-inhibit"
+launch() {
+  PATH="$STUB:$PATH" SLEEPWALKER_TOGGLES_DIR="$TOGGLES" SLEEPWALKER_PROC_ROOT="$PROC" \
+    SLEEPWALKER_TEST_HELD="$HELD" SLEEPWALKER_TEST_LAUNCHES="$LAUNCHES" \
+    "$HERE/bin/omarchy-sleepwalker-inhibit" "launch-test-token-$1"
+}
+
+# A launch that sees a block already held must not start a second one.
+: > "$HELD"
+launch held
+[[ ! -e "$LAUNCHES" ]]
+
+# Two launchers can pass their own "is a block held?" check together. The
+# second one must wait for the first, then see its block and start nothing.
+rm -f "$HELD"
+mkdir -p "$TOGGLES"
+flock "$TOGGLES" sleep 1 &
+holder=$!
+sleep 0.3
+start=$(date +%s%N)
+( sleep 0.5; : > "$HELD" ) &
+launch waits || true   # the stub starts no real process, so only the timing and the launch log matter
+elapsed=$(( ($(date +%s%N) - start) / 1000000 ))
+wait "$holder"
+(( elapsed >= 600 ))
+[[ ! -e "$LAUNCHES" ]]
 echo 'reap tests passed'

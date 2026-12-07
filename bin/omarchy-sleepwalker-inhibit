@@ -71,6 +71,29 @@ launch_detached() {
   mv -f -- "$tmp" "$PID_FILE"
 }
 
+inhibit_held() {
+  local list
+  list="$(systemd-inhibit --list 2>/dev/null || true)"
+  [[ $list == *"$WHO"* ]]
+}
+
+# The CLI and the Service each check "is a block held?" and then launch. Two
+# launchers can pass that check together and start two blocks, but the PID file
+# records only one, so `lid off` would leave the other one alive. Lock the
+# state directory (no lock file, so no residue) and check again inside the lock.
+launch_once() {
+  local token="$1"
+  mkdir -p -- "$TOGGLES_DIR"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9< "$TOGGLES_DIR"
+    flock -w 10 9 || { echo "sleepwalker-inhibit: launch lock timed out" >&2; return 1; }
+  fi
+  inhibit_held && return 0
+  # Close the lock descriptor for the child, or the detached inhibitor would
+  # hold the lock for as long as it lives.
+  launch_detached "$token" 9>&-
+}
+
 reap() {
   local pid token extra
   [[ -r "$PID_FILE" ]] || return 0
@@ -96,6 +119,6 @@ case "${1:-}" in
   *)
     token="${1:-}"
     valid_token "$token" || { echo "sleepwalker-inhibit: invalid token" >&2; exit 2; }
-    launch_detached "$token"
+    launch_once "$token"
     ;;
 esac
