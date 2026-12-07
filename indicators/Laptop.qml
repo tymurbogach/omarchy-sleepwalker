@@ -33,9 +33,9 @@ BarIndicator {
   active: svcAvailable ? (sleepService.lidOn === true) : probedOn
   readonly property bool lockOnLid: svcAvailable ? (sleepService.lockOnLid === true) : probedLockOn
   readonly property bool fallbackBusy: fallbackActionProc.running || fallbackActions.length > 0
-  // Use the power-sleep glyph for the lid control.
-  activeText: "󰤄"
-  inactiveText: "󰤄"
+  // Owl glyph (md-owl, U+F03D2): the sleepwalker that stays up while the lid is closed.
+  activeText: "󰏒"
+  inactiveText: "󰏒"
   activeTooltipText: lockOnLid ? "Lid and suspend lock ON " : "Lid and suspend lock OFF"
   inactiveTooltipText: lockOnLid ? "Lid and suspend lock ON " : "Lid and suspend lock OFF"
   // Keep the inactive slot interactive while the pointer remains over it.
