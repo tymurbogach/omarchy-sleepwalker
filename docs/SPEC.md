@@ -58,8 +58,11 @@ Detached, never a shell child: `setsid systemd-inhibit
 --what=handle-lid-switch:sleep --who="Omarchy Sleepwalker" --why="Keep working
 lid closed" sleep infinity`. The CLI launches it on `lid on` and the Service
 ensures it on load; both only launch when logind shows no block yet, so
-reloads never stack duplicates. No systemd unit; `plugin add` alone is a
-working install.
+reloads never stack duplicates. The wrapper takes a `flock` on the toggles
+directory and checks logind again inside the lock, so two launchers that
+pass their own check together still start one block. The PID file records
+one block only, so a second block would survive `lid off`. No systemd unit;
+`plugin add` alone is a working install.
 
 Rationale: a `Service.qml`-owned child dies on every shell reload, crash and
 update. With the lid closed that gap suspends the laptop. Detached, the
@@ -114,10 +117,9 @@ The plugin IS the stock indicators strip plus one entry, permanently.
 leftover: enable swaps our id into the stock slot inheriting its entry,
 and remove restores the built-in preserving other keys (stock
 `PluginRegistry` replace/restore). Dropping it would break both.
-The stock `IpcHandler (omarchy.indicators)` is removed (patch 3): with
-the built-in disabled there is no collision to avoid, and no stock
-caller addresses that target (verified by repo-wide search), so nothing
-is lost.
+The stock `ShellIpc` target `omarchy.indicators` stays unchanged. With the
+built-in disabled there is no collision, and Omarchy's own refresh calls
+(for example after a DND toggle) reach the clone.
 
 ## 6. IPC and CLI behavior
 

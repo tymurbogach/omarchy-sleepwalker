@@ -35,6 +35,10 @@ omarchy restart shell                  # the only reliable QML reload
 cycle with uncommitted runtime changes, copy those files into the installed
 plugin directory after `plugin add`, or commit them first.
 
+Use the Qt 6 linter, `/usr/lib/qt6/bin/qmllint`. On Arch, `/usr/bin/qmllint` is
+Qt 5 and exits 255 without output. Put a `qs` link to `$OMARCHY_PATH/shell` in a
+scratch directory and add that directory with `-I`, so the `qs.*` imports resolve.
+
 Then verify a cold start by hand: the bar renders, a click toggles the
 indicator, a lid close behaves, `omarchy plugin list --json` shows the plugin,
 and disable, enable, restart and remove all work cleanly.
@@ -62,7 +66,9 @@ Three moving parts, one shared state directory, no polling:
   fast second toggle waits in a queue instead of racing a second bash call
   over the same state files. Detached means a shell reload, crash or update
   never drops the block on a lid-closed laptop: the grandchild reparents to
-  init and survives. `lid off`, `doctor` and `uninstall.sh` reap it
+  init and survives. The wrapper takes a `flock` on the state directory while
+  it launches, so the CLI and the Service cannot start two blocks at once.
+  `lid off`, `doctor` and `uninstall.sh` reap it
   through the PID and private token written by the inhibitor wrapper, because
   a restart alone never kills it. The reaper verifies the exact argv and token
   before it signals a process.
@@ -70,8 +76,9 @@ Three moving parts, one shared state directory, no polling:
   Omarchy indicator strip (`$OMARCHY_PATH/shell/plugins/bar/widgets/Indicators.qml`).
   `install.sh --sync-stock` regenerates it with two documented patches (see
   the header comment of the file): a fix for the relative import path and
-  `Laptop` added to `defaultIndicatorEntries`. The clone retains the stock IPC
-  handler so refresh requests reach its indicators.
+  `Laptop` added to `defaultIndicatorEntries`. The clone keeps the stock
+  `ShellIpc` target `omarchy.indicators`, so refresh requests reach its
+  indicators.
   **Never hand-edit this file.** Always regenerate it.
 - **`indicators/Laptop.qml`** is the new indicator. Left-click changes the
   lid-ignore state. Right-click changes the lock-on-close state. It binds to
@@ -81,8 +88,9 @@ Three moving parts, one shared state directory, no polling:
   never through `PATH`) plus a 30 s poll.
   `indicators/Dnd.qml` keeps the left-click DND action and calls the
   separate Notification Controls plugin on right-click. `--sync-stock` leaves it
-  untouched. NightLight and StayAwake use the Sleepwalker IPC bridge.
-  Dictation follows Voxtype directly. The other stock indicators are copies; refresh
+  untouched. NightLight, RemoteSession and StayAwake use the Sleepwalker IPC
+  bridge. Dictation follows Voxtype directly. PasswordlessLogin,
+  PasswordlessSudo, Reminder and ScreenRecording are stock copies; refresh
   those through `--sync-stock`.
 - **`bin/omarchy-sleepwalker`** is the user-facing CLI (`status`,
   `lid on|off|toggle`, `lock on|off|toggle`, `doctor`). It reads and writes

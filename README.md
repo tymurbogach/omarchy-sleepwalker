@@ -2,11 +2,11 @@
 
 Close your laptop and keep working. One click, no suspend, lock optional.
 
-![Sleepwalker: close the lid and keep working, with the native Laptop indicator in the Omarchy bar](preview.png)
+![Sleepwalker: close the lid and keep working, with the owl Laptop indicator in the Omarchy bar](preview.png)
 
 Listed on the [Omarchy plugin marketplace](https://plugins.omarchy.org/plugin.html?id=io.github.tymurbogach.sleepwalker).
 
-Needs: Omarchy 4 · a laptop with a lid switch (does nothing on desktops) ·
+Needs: Omarchy 4.6 · a laptop with a lid switch (does nothing on desktops) ·
 `jq` recommended, not required.
 
 ## Controls
@@ -41,7 +41,7 @@ continues.
 
 ## What it does
 
-Sleepwalker adds a **Laptop** indicator to Omarchy's bar. When it is on,
+Sleepwalker adds a **Laptop** indicator to Omarchy's bar. It shows an owl 🦉. When it is on,
 downloads, builds, servers, and SSH sessions continue with the lid closed.
 The block is detached from the shell, so reloads, updates and crashes never
 suspend a lid-closed laptop. While Working is on, sleep is blocked too —
@@ -60,7 +60,7 @@ again (or `lock on`) to return to stock.
 
 No separate widget, no oversized icon: Sleepwalker **is** Omarchy's
 indicator strip with a Laptop entry — same size, same dim-when-off, same
-hover-reveal as the other six.
+hover-reveal as the other indicators.
 
 With the separate Notification Controls plugin installed, the notifications
 indicator also controls crash alerts with a right-click.
@@ -81,6 +81,15 @@ lock the session after its idle timeout, including while the lid is closed.
 Upgrading from 0.4.x: that version treated a missing flag as OFF, so an
 explicit 0.4.x opt-out becomes default ON after this update (fail closed).
 Right-click once (or `lock off`) to opt out again.
+
+Upgrading from 0.5.5: `lid on` could start two lid blocks, and `lid off`
+removed only one. After the update, run `omarchy-sleepwalker lid off`. If
+`systemd-inhibit --list` still shows Omarchy Sleepwalker, stop the old block,
+then run `lid on` again:
+
+```sh
+pkill -fx 'systemd-inhibit --what=handle-lid-switch:sleep --who=Omarchy Sleepwalker --why=Keep working lid closed sleep infinity'
+```
 
 ## Commands
 
@@ -141,7 +150,7 @@ omarchy plugin remove io.github.tymurbogach.sleepwalker --yes
 
 ## Troubleshooting
 
-- **No Laptop icon.** Run the setup script, then `omarchy restart shell`.
+- **No owl icon.** Run the setup script, then `omarchy restart shell`.
 - **The lid still suspends.** Run `omarchy-sleepwalker doctor`.
 - **The laptop locks unexpectedly.** Run `omarchy-sleepwalker lock off`.
 

@@ -374,7 +374,7 @@ cat <<EOF
 
     omarchy plugin add https://github.com/tymurbogach/omarchy-sleepwalker.git --enable --yes
 
-  Bar: Laptop indicator inside the strip (same size/style as the other six).
+  Bar: Laptop indicator inside the strip (same size/style as the other indicators).
        Click toggles lid ignore; dim when off, full when on.
 
   Verify:
