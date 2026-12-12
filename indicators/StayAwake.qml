@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
@@ -8,18 +9,19 @@ BarIndicator {
 
   readonly property var sleepService: bar?.shell?.serviceFor("io.github.tymurbogach.sleepwalker")
 
-  // Rain switcher bundled in this plugin, resolved relative to this file.
+  // Screensaver picker bundled in this plugin, resolved relative to this file.
   readonly property string rainCli: decodeURIComponent(String(Qt.resolvedUrl("../bin/omarchy-rain-mode")).replace(/^file:\/\//, ""))
 
   property string rainMode: ""
+  property var rainModes: []
   property bool rainMenuOpen: false
   property string rainError: ""
 
   active: sleepService ? sleepService.stayAwake : false
   activeText: ""
   inactiveText: ""
-  activeTooltipText: "Allow Idle Lock & Screensaver. Right-click: Matrix rain."
-  inactiveTooltipText: "Stay Awake. Right-click: Matrix rain."
+  activeTooltipText: "Allow Idle Lock & Screensaver. Right-click: screensaver."
+  inactiveTooltipText: "Stay Awake. Right-click: screensaver."
 
   function toggle() {
     if (root.sleepService) root.sleepService.toggleIndicator("idle")
@@ -39,13 +41,16 @@ BarIndicator {
   }
 
   function useRain(which) {
-    console.log("Sleepwalker: rain row clicked:", which)
     root.rainError = ""
-    if (which === "gpu") {
-      if (!useGpuProc.running) useGpuProc.running = true
-    } else {
-      if (!useTtfxProc.running) useTtfxProc.running = true
-    }
+    if (useProc.running) return
+    useProc.command = [root.rainCli, "use", which]
+    useProc.running = true
+  }
+
+  // Detached: the preview outlives the popup and a shell reload.
+  function playRain(which) {
+    root.rainMenuOpen = false
+    Quickshell.execDetached([root.rainCli, "play", which])
   }
 
   Process {
@@ -54,48 +59,70 @@ BarIndicator {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var mode = String(text || "").trim()
-        root.rainMode = (mode === "gpu" || mode === "ttfx") ? mode : ""
+        var lines = String(text || "").trim().split("\n")
+        root.rainMode = lines[0] || ""
+        root.rainModes = lines.length > 1 ? lines[1].split(" ") : []
       }
     }
     onExited: function(code) {
-      if (code !== 0) { root.rainMode = ""; root.rainError = "Cannot read rain mode" }
+      if (code !== 0) { root.rainMode = ""; root.rainModes = []; root.rainError = "Cannot read the screensaver" }
     }
   }
 
   Process {
-    id: useGpuProc
-    command: [root.rainCli, "use-gpu"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: console.log("Sleepwalker: rain switch out:", String(text || "").trim().slice(-200))
-    }
+    id: useProc
     stderr: StdioCollector {
       waitForEnd: true
-      onStreamFinished: console.warn("Sleepwalker: rain switch err:", String(text || "").trim().slice(-200))
+      onStreamFinished: if (String(text || "").trim()) console.warn("Sleepwalker: screensaver switch:", String(text).trim().slice(-200))
     }
     onExited: function(code) {
-      console.log("Sleepwalker: rain switch exited:", code)
-      if (code !== 0) root.rainError = "Could not change rain mode"
+      if (code !== 0) root.rainError = "Could not change the screensaver"
       else root.refreshRain()
     }
   }
 
-  Process {
-    id: useTtfxProc
-    command: [root.rainCli, "use-ttfx"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: console.log("Sleepwalker: rain switch out:", String(text || "").trim().slice(-200))
+  // One screensaver: the label picks it, the play button shows it now.
+  component RainRow: Item {
+    id: row
+
+    property string mode: ""
+    property string label: ""
+
+    visible: root.rainModes.indexOf(mode) >= 0
+    width: parent.width
+    height: Math.max(rowText.implicitHeight, playButton.height)
+
+    Text {
+      id: rowText
+      textFormat: Text.PlainText
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.left: parent.left
+      anchors.right: playButton.left
+      elide: Text.ElideRight
+      text: (root.rainMode === row.mode ? "● " : "○ ") + row.label
+      color: root.foreground
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.body
     }
-    stderr: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: console.warn("Sleepwalker: rain switch err:", String(text || "").trim().slice(-200))
+
+    MouseArea {
+      anchors.left: parent.left
+      anchors.right: playButton.left
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      cursorShape: Qt.PointingHandCursor
+      onClicked: root.useRain(row.mode)
     }
-    onExited: function(code) {
-      console.log("Sleepwalker: rain switch exited:", code)
-      if (code !== 0) root.rainError = "Could not change rain mode"
-      else root.refreshRain()
+
+    PanelActionButton {
+      id: playButton
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      iconText: "\uF04B"
+      foreground: root.foreground
+      fontFamily: root.fontFamily
+      bordered: true
+      onClicked: root.playRain(row.mode)
     }
   }
 
@@ -124,63 +151,21 @@ BarIndicator {
 
       Text {
         textFormat: Text.PlainText
-        text: "Matrix rain"
+        text: "Screensaver"
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
         font.bold: true
       }
 
-      Item {
-        id: ttfxRow
-        width: parent.width
-        height: Math.max(ttfxText.implicitHeight, Style.space(24))
-
-        Text {
-          id: ttfxText
-          textFormat: Text.PlainText
-          anchors.verticalCenter: parent.verticalCenter
-          text: (root.rainMode === "ttfx" ? "● " : "○ ") + "ttfx — terminal"
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.body
-        }
-
-        MouseArea {
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: root.useRain("ttfx")
-        }
-      }
-
-      Item {
-        id: gpuRow
-        width: parent.width
-        height: Math.max(gpuText.implicitHeight, Style.space(24))
-
-        Text {
-          id: gpuText
-          textFormat: Text.PlainText
-          anchors.verticalCenter: parent.verticalCenter
-          text: (root.rainMode === "gpu" ? "● " : "○ ") + "Enter the Matrix — GPU"
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.body
-        }
-
-        MouseArea {
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: root.useRain("gpu")
-        }
-      }
+      RainRow { mode: "default"; label: "Default (Omarchy)" }
+      RainRow { mode: "matrix"; label: "Matrix rain (terminal)" }
+      RainRow { mode: "gpu"; label: "Matrix rain (GPU)" }
 
       Text {
         visible: root.rainMode === "" || root.rainError !== ""
         textFormat: Text.PlainText
-        text: root.rainError || "Reading current rain…"
+        text: root.rainError || "Reading current screensaver…"
         color: Qt.darker(root.foreground, 1.4)
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption

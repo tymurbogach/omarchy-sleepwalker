@@ -1,28 +1,94 @@
 #!/usr/bin/env bash
-# Select the installed Matrix screensaver renderer.
+# Pick or preview the screensaver: Omarchy's own, or one of two Matrix rains.
+#
+# default  Omarchy's random effects
+# matrix   continuous Matrix rain (Omarchy Rain plugin)
+# gpu      GPU Matrix rain (Enter the Matrix plugin)
+#
+# The choice lives in one file that both rain plugins read. Neither plugin is
+# ever disabled here, so the Matrix desktop rain keeps running.
 set -euo pipefail
-GPU_ID="io.github.tymurbogach.enter-the-matrix"
 
-mode() {
-  local list enabled
-  list=$(omarchy plugin list --json) || { echo "Cannot query plugins" >&2; return 1; }
-  enabled=$(jq -r --arg id "$GPU_ID" '.[] | select(.id == $id) | .enabled' <<<"$list") || {
-    echo "Matrix GPU plugin is not installed" >&2; return 1;
-  }
-  case "$enabled" in
-    true) echo gpu ;;
-    false) echo ttfx ;;
-    *) echo "Matrix GPU plugin is not installed" >&2; return 1 ;;
+GPU_ID="io.github.tymurbogach.enter-the-matrix"
+RAIN_ID="io.github.tymurbogach.omarchy-rain"
+CHOICE_FILE="$HOME/.local/state/omarchy/screensaver-rain"
+RAIN_TOOL="$HOME/.config/omarchy/plugins/$RAIN_ID/bin/omarchy-rain-screensaver"
+
+usage() {
+  echo "Usage: omarchy-rain-mode status | use <mode> | play <mode>" >&2
+  echo "Modes: default, matrix, gpu" >&2
+  exit 1
+}
+
+plugin_for() {
+  case "$1" in
+    matrix) echo "$RAIN_ID" ;;
+    gpu) echo "$GPU_ID" ;;
   esac
 }
 
+# Prints "true", "false", or nothing when the plugin is not installed.
+enabled() {
+  jq -r --arg id "$1" '.[] | select(.id == $id) | .enabled' <<<"$plugins"
+}
+
+# Prints the current mode, then the modes this machine offers.
+status() {
+  local choice available="default" rain gpu current="default"
+  rain=$(enabled "$RAIN_ID")
+  gpu=$(enabled "$GPU_ID")
+  [[ -z $rain ]] || available+=" matrix"
+  [[ -z $gpu ]] || available+=" gpu"
+
+  choice=$(cat "$CHOICE_FILE" 2>/dev/null) || choice=""
+  case "$choice" in
+    default) ;;
+    matrix) [[ $rain != true ]] || current=matrix ;;
+    gpu) [[ $gpu != true ]] || current=gpu ;;
+    *)
+      # No choice yet: report what the enabled plugins do on their own.
+      if [[ $rain == true ]]; then current=matrix
+      elif [[ $gpu == true ]]; then current=gpu
+      fi
+      ;;
+  esac
+  printf '%s\n%s\n' "$current" "$available"
+}
+
+# Makes sure the plugin that draws this mode is installed and enabled.
+prepare() {
+  local id state
+  id=$(plugin_for "$1")
+  [[ -n $id ]] || return 0
+  state=$(enabled "$id")
+  [[ -n $state ]] || { echo "Plugin $id is not installed" >&2; exit 1; }
+  [[ $state == true ]] || omarchy plugin enable "$id" >/dev/null
+}
+
 case "${1:-}" in
-  status) mode ;;
-  use-ttfx)
-    if [[ $(mode) != ttfx ]]; then omarchy plugin disable "$GPU_ID"; fi
+  status) ;;
+  use | play)
+    case "${2:-}" in default | matrix | gpu) ;; *) usage ;; esac
     ;;
-  use-gpu)
-    if [[ $(mode) != gpu ]]; then omarchy plugin enable "$GPU_ID"; fi
+  *) usage ;;
+esac
+
+plugins=$(omarchy plugin list --json) || { echo "Cannot query plugins" >&2; exit 1; }
+
+case "$1" in
+  status) status ;;
+  use)
+    prepare "$2"
+    mkdir -p "$(dirname "$CHOICE_FILE")"
+    printf '%s\n' "$2" >"$CHOICE_FILE"
     ;;
-  *) echo "Usage: omarchy-rain-mode status | use-ttfx | use-gpu" >&2; exit 1 ;;
+  play)
+    prepare "$2"
+    # A moving pointer closes the screensaver at once: let the click settle.
+    sleep 0.7
+    if [[ $2 == matrix ]]; then
+      exec "$RAIN_TOOL" play
+    fi
+    OMARCHY_SCREENSAVER_RAIN="$2" exec omarchy-launch-screensaver force
+    ;;
 esac

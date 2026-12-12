@@ -19,7 +19,18 @@ Needs: Omarchy 4.6 · a laptop with a lid switch (does nothing on desktops) ·
 | **Right-click Laptop** | Switch Lock 🔒 ON or OFF. When ON, opening the lid requires your password. |
 | **Left-click notifications** | Switch ordinary notification silencing (DND) ON or OFF. |
 | **Right-click notifications** | Switch Omarchy crash alerts ON or OFF when Notification Controls is installed. |
-| **Right-click Stay Awake** | Choose the terminal or GPU Matrix rain screensaver. |
+| **Right-click Stay Awake** | Pick the screensaver. The play button shows it now. |
+
+The screensaver menu always offers Omarchy's random effects. It adds a row for
+each rain plugin that is installed:
+
+| Row | Plugin |
+|---|---|
+| Matrix rain (terminal) | Omarchy Rain (not public yet) |
+| Matrix rain (GPU) | [Enter the Matrix](https://github.com/tymurbogach/omarchy-enter-the-matrix-theme) |
+
+The menu writes the choice to `~/.local/state/omarchy/screensaver-rain`. A
+pointer movement closes a preview, so keep the mouse still after you press play.
 
 ## Install
 

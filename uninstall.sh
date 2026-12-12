@@ -96,6 +96,9 @@ fi
 echo "· removing legacy post-update hook"
 rm -f "$HOME/.config/omarchy/hooks/post-update.d/sleepwalker"
 
+echo "· clearing the screensaver choice"
+rm -f "$HOME/.local/state/omarchy/screensaver-rain"
+
 echo "· clearing toggles (off = gone)"
 rm -f "$HOME/.local/state/omarchy/toggles/sleepwalker" "$HOME/.local/state/omarchy/toggles/lid-ignore"
 rm -f "$HOME/.local/state/omarchy/toggles/lid-lock" "$HOME/.local/state/omarchy/toggles/lock-off"
