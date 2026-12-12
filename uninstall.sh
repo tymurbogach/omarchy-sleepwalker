@@ -96,8 +96,12 @@ fi
 echo "· removing legacy post-update hook"
 rm -f "$HOME/.config/omarchy/hooks/post-update.d/sleepwalker"
 
-echo "· clearing the screensaver choice"
-rm -f "$HOME/.local/state/omarchy/screensaver-rain"
+# The rain plugins read this choice too: keep it while either one is installed.
+echo "· clearing the screensaver choice if no rain plugin uses it"
+if [[ ! -d $HOME/.config/omarchy/plugins/io.github.tymurbogach.omarchy-rain &&
+      ! -d $HOME/.config/omarchy/plugins/io.github.tymurbogach.enter-the-matrix ]]; then
+  rm -f "$HOME/.local/state/omarchy/screensaver-rain"
+fi
 
 echo "· clearing toggles (off = gone)"
 rm -f "$HOME/.local/state/omarchy/toggles/sleepwalker" "$HOME/.local/state/omarchy/toggles/lid-ignore"

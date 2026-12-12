@@ -47,8 +47,8 @@ status() {
     gpu) [[ $gpu != true ]] || current=gpu ;;
     *)
       # No choice yet: report what the enabled plugins do on their own.
-      if [[ $rain == true ]]; then current=matrix
-      elif [[ $gpu == true ]]; then current=gpu
+      if [[ $gpu == true ]]; then current=gpu
+      elif [[ $rain == true ]]; then current=matrix
       fi
       ;;
   esac
